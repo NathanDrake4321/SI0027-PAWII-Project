@@ -13,6 +13,10 @@ import Tentang from "./components/Tentang";
 
 // TODO: baca environment variable VITE_API_BASE_URL lewat import.meta.env.VITE_API_BASE_URL
 // const API_BASE_URL = ...
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
+const Developer_NAME = import.meta.env.DEV_NAME;
+const Developer_EMAIL = import.meta.env.DEV_EMAIL;
+
 
 const DATA_MAHASISWA = [
   { id: 1, nama: "Andi", nim: "2024001" },
