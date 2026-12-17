@@ -10,7 +10,7 @@ import PageHeader from "./components/PageHeader";
 import SearchBar from "./components/SearchBar";
 import MahasiswaForm from "./components/MahasiswaForm";
 import MahasiswaList from "./components/MahasiswaList";
-import AuthForm from "./components/AuthForm";
+import LoginForm from "./components/LoginForm";
 import Tentang from "./components/Tentang";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
@@ -106,7 +106,7 @@ function DaftarMahasiswaPage() {
           </button>
         </>
       ) : (
-        <AuthForm onLoginBerhasil={() => setIsLoggedIn(true)} />
+        <LoginForm onLoginBerhasil={() => setIsLoggedIn(true)} />
       )}
       <SearchBar keyword={keyword} onSearch={setKeyword} />
       {loadError && <p className="api-error">{loadError}</p>}
