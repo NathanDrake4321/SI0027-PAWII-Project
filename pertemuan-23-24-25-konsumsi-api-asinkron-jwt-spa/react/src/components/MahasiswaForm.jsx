@@ -1,7 +1,4 @@
-// Mini Project - Pertemuan 23-24-25: Controlled form dengan validasi sisi klien (sudah lengkap dari Pertemuan 21-22)
-// onTambah kini memanggil API sungguhan lewat Axios di App.jsx.
-
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 function validate(form) {
   const errors = {};
@@ -10,10 +7,30 @@ function validate(form) {
   return errors;
 }
 
-function MahasiswaForm({ onTambah }) {
-  const [form, setForm] = useState({ nama: "", nim: "" });
+function MahasiswaForm({
+  onTambah,
+  onEdit,
+  mahasiswaEdit,
+  onBatalEdit,
+  daftarProdi = [],
+}) {
+  const [form, setForm] = useState({ nama: "", nim: "", prodiId: "" });
   const [errors, setErrors] = useState({});
   const [touched, setTouched] = useState({});
+
+  useEffect(() => {
+    if (mahasiswaEdit) {
+      setForm({
+        nama: mahasiswaEdit.nama || "",
+        nim: mahasiswaEdit.nim || "",
+        prodiId: mahasiswaEdit.prodiId || "",
+      });
+    } else {
+      setForm({ nama: "", nim: "", prodiId: "" });
+    }
+    setErrors({});
+    setTouched({});
+  }, [mahasiswaEdit]);
 
   function handleChange(e) {
     const { name, value } = e.target;
@@ -23,21 +40,34 @@ function MahasiswaForm({ onTambah }) {
   function handleBlur(e) {
     const { name } = e.target;
     setTouched((prev) => ({ ...prev, [name]: true }));
-    setErrors(validate({ ...form }));
+    setErrors(validate(form));
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     const validationErrors = validate(form);
     setErrors(validationErrors);
     setTouched({ nama: true, nim: true });
     if (Object.keys(validationErrors).length > 0) return;
 
-    onTambah({ ...form });
-    setForm({ nama: "", nim: "" });
+    const payload = {
+      nama: form.nama.trim(),
+      nim: form.nim.trim(),
+      prodiId: form.prodiId || null,
+    };
+
+    if (mahasiswaEdit && onEdit) {
+      await onEdit({ ...mahasiswaEdit, ...payload });
+    } else if (onTambah) {
+      await onTambah(payload);
+    }
+
+    setForm({ nama: "", nim: "", prodiId: "" });
     setTouched({});
     setErrors({});
   }
+
+  const isEditing = Boolean(mahasiswaEdit);
 
   return (
     <form className="mahasiswa-form" onSubmit={handleSubmit} noValidate>
@@ -63,9 +93,29 @@ function MahasiswaForm({ onTambah }) {
         {touched.nim && errors.nim && <span className="error">{errors.nim}</span>}
       </div>
 
+      <div className="field">
+        <select name="prodiId" value={form.prodiId} onChange={handleChange}>
+          <option value="">Pilih program studi</option>
+          {daftarProdi.map((p) => {
+            const id = p._id || p.id;
+            return (
+              <option key={id} value={id}>
+                {p.nama} {p.jenjang ? `(${p.jenjang})` : ""}
+              </option>
+            );
+          })}
+        </select>
+      </div>
+
       <button type="submit" disabled={Object.keys(validate(form)).length > 0}>
-        Tambah
+        {isEditing ? "Simpan Perubahan" : "Tambah"}
       </button>
+
+      {isEditing && onBatalEdit && (
+        <button type="button" onClick={onBatalEdit}>
+          Batal
+        </button>
+      )}
     </form>
   );
 }

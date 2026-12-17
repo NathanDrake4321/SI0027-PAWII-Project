@@ -1,6 +1,6 @@
 // Mini Project - Pertemuan 21-22: menambahkan form bervalidasi (MahasiswaForm)
-// Component tree (sudah lengkap dari Pertemuan 17-18/19-20): App (state) -> PageHeader, SearchBar, MahasiswaForm, MahasiswaList -> MahasiswaCard
-// Routing ("/" & "/tentang") sudah lengkap - fokuskan TODO pada `MahasiswaForm.jsx`.
+// Component tree: App (state) -> PageHeader, SearchBar, MahasiswaForm, MahasiswaList -> MahasiswaCard + ProdiSection
+// Routing ("/" & "/tentang") sudah lengkap.
 
 import { useEffect, useState } from "react";
 import { Routes, Route } from "react-router-dom";
@@ -10,17 +10,38 @@ import PageHeader from "./components/PageHeader";
 import SearchBar from "./components/SearchBar";
 import MahasiswaForm from "./components/MahasiswaForm";
 import MahasiswaList from "./components/MahasiswaList";
-import LoginForm from "./components/LoginForm";
+import ProdiSection from "./components/ProdiSection";
+import AuthForm from "./components/AuthForm";
 import Tentang from "./components/Tentang";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
-function toMahasiswa(item) {
-  return { ...item, id: item._id };
+function normalizeItem(item) {
+  return { ...item, id: item._id || item.id };
+}
+
+function attachProdiName(mhs, prodiList) {
+  const rawProdi = mhs.programStudi || mhs.prodi || mhs.prodiId;
+  const prodiId =
+    typeof rawProdi === "object" && rawProdi !== null
+      ? rawProdi._id || rawProdi.id
+      : rawProdi;
+  const matched =
+    typeof rawProdi === "object" && rawProdi !== null
+      ? rawProdi
+      : prodiList.find((p) => p.id === prodiId);
+
+  return {
+    ...mhs,
+    id: mhs._id || mhs.id,
+    prodiId: prodiId || "",
+    programStudi: matched?.nama || (typeof rawProdi === "string" ? rawProdi : ""),
+  };
 }
 
 function DaftarMahasiswaPage() {
   const [mahasiswa, setMahasiswa] = useState([]);
+  const [daftarProdi, setDaftarProdi] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -31,12 +52,29 @@ function DaftarMahasiswaPage() {
   );
 
   useEffect(() => {
-    async function loadMahasiswa() {
+    async function loadInitialData() {
       try {
-        const response = await api.get("/mahasiswa", {
-          params: { limit: 100 },
-        });
-        setMahasiswa(response.data.data.map(toMahasiswa));
+        const [resMhs, resProdi] = await Promise.all([
+          api.get("/mahasiswa", { params: { limit: 100 } }),
+          api.get("/prodi", { params: { limit: 100 } }).catch(() => ({
+            data: { data: [] },
+          })),
+        ]);
+
+        const rawProdiList = Array.isArray(resProdi.data?.data)
+          ? resProdi.data.data
+          : Array.isArray(resProdi.data)
+          ? resProdi.data
+          : [];
+        const prodiList = rawProdiList.map(normalizeItem);
+        setDaftarProdi(prodiList);
+
+        const rawMhsList = Array.isArray(resMhs.data?.data)
+          ? resMhs.data.data
+          : Array.isArray(resMhs.data)
+          ? resMhs.data
+          : [];
+        setMahasiswa(rawMhsList.map((item) => attachProdiName(item, prodiList)));
       } catch (error) {
         setLoadError(
           error.response?.data?.message || "Gagal memuat data mahasiswa dari server."
@@ -46,22 +84,28 @@ function DaftarMahasiswaPage() {
       }
     }
 
-    loadMahasiswa();
+    loadInitialData();
   }, []);
 
   async function handleTambah(mahasiswaBaru) {
+    setActionError("");
     const response = await api.post("/mahasiswa", mahasiswaBaru);
-    setMahasiswa((prev) => [...prev, toMahasiswa(response.data)]);
+    const created = response.data?.data || response.data;
+    setMahasiswa((prev) => [...prev, attachProdiName(created, daftarProdi)]);
   }
 
   async function handleEdit(mahasiswaDiubah) {
+    setActionError("");
     const response = await api.put(
       `/mahasiswa/${mahasiswaDiubah.id}`,
       mahasiswaDiubah
     );
+    const updated = response.data?.data || response.data;
     setMahasiswa((prev) =>
       prev.map((m) =>
-        m.id === mahasiswaDiubah.id ? toMahasiswa(response.data) : m
+        m.id === mahasiswaDiubah.id
+          ? attachProdiName(updated, daftarProdi)
+          : m
       )
     );
     setMahasiswaEdit(null);
@@ -77,6 +121,53 @@ function DaftarMahasiswaPage() {
     } catch (error) {
       setActionError(
         error.response?.data?.message || "Gagal menghapus data mahasiswa."
+      );
+    }
+  }
+
+  async function handleTambahProdi(prodiBaru) {
+    setActionError("");
+    try {
+      const response = await api.post("/prodi", prodiBaru);
+      const created = normalizeItem(response.data?.data || response.data);
+      const nextProdi = [...daftarProdi, created];
+      setDaftarProdi(nextProdi);
+      setMahasiswa((prev) => prev.map((m) => attachProdiName(m, nextProdi)));
+    } catch (error) {
+      setActionError(
+        error.response?.data?.message || "Gagal menambah program studi."
+      );
+    }
+  }
+
+  async function handleEditProdi(prodiDiubah) {
+    setActionError("");
+    try {
+      const response = await api.put(`/prodi/${prodiDiubah.id}`, prodiDiubah);
+      const updated = normalizeItem(response.data?.data || response.data);
+      const nextProdi = daftarProdi.map((p) =>
+        p.id === prodiDiubah.id ? updated : p
+      );
+      setDaftarProdi(nextProdi);
+      setMahasiswa((prev) => prev.map((m) => attachProdiName(m, nextProdi)));
+    } catch (error) {
+      setActionError(
+        error.response?.data?.message || "Gagal mengubah program studi."
+      );
+    }
+  }
+
+  async function handleHapusProdi(id) {
+    if (!window.confirm("Yakin ingin menghapus program studi ini?")) return;
+    setActionError("");
+    try {
+      await api.delete(`/prodi/${id}`);
+      const nextProdi = daftarProdi.filter((p) => p.id !== id);
+      setDaftarProdi(nextProdi);
+      setMahasiswa((prev) => prev.map((m) => attachProdiName(m, nextProdi)));
+    } catch (error) {
+      setActionError(
+        error.response?.data?.message || "Gagal menghapus program studi."
       );
     }
   }
@@ -100,13 +191,14 @@ function DaftarMahasiswaPage() {
             onEdit={handleEdit}
             mahasiswaEdit={mahasiswaEdit}
             onBatalEdit={() => setMahasiswaEdit(null)}
+            daftarProdi={daftarProdi}
           />
           <button type="button" className="logout-button" onClick={handleLogout}>
             Logout
           </button>
         </>
       ) : (
-        <LoginForm onLoginBerhasil={() => setIsLoggedIn(true)} />
+        <AuthForm onLoginBerhasil={() => setIsLoggedIn(true)} />
       )}
       <SearchBar keyword={keyword} onSearch={setKeyword} />
       {loadError && <p className="api-error">{loadError}</p>}
@@ -119,6 +211,13 @@ function DaftarMahasiswaPage() {
           onHapus={isLoggedIn ? handleHapus : undefined}
         />
       )}
+      <ProdiSection
+        daftarProdi={daftarProdi}
+        isLoggedIn={isLoggedIn}
+        onTambah={handleTambahProdi}
+        onEdit={handleEditProdi}
+        onHapus={handleHapusProdi}
+      />
       <footer className="env-footer">Terhubung ke: {API_BASE_URL}</footer>
     </>
   );
