@@ -1,7 +1,6 @@
-// Mini Project - Pertemuan 23-24-25: Konsumsi API sungguhan (Axios) & Autentikasi JWT
-// Component tree (sudah lengkap dari Pertemuan 17-22): App (state) -> PageHeader, LoginForm|MahasiswaForm, SearchBar, MahasiswaList -> MahasiswaCard
-// Routing ("/" & "/tentang") sudah lengkap.
-// TODO 3: lengkapi pengambilan data (GET) dan pengiriman data (POST) di bawah ini.
+// Mini Project - Pertemuan 21-22: menambahkan form bervalidasi (MahasiswaForm)
+// Component tree (sudah lengkap dari Pertemuan 17-18/19-20): App (state) -> PageHeader, SearchBar, MahasiswaForm, MahasiswaList -> MahasiswaCard
+// Routing ("/" & "/tentang") sudah lengkap - fokuskan TODO pada `MahasiswaForm.jsx`.
 
 import { useEffect, useState } from "react";
 import { Routes, Route } from "react-router-dom";
@@ -11,37 +10,81 @@ import PageHeader from "./components/PageHeader";
 import SearchBar from "./components/SearchBar";
 import MahasiswaForm from "./components/MahasiswaForm";
 import MahasiswaList from "./components/MahasiswaList";
-import LoginForm from "./components/LoginForm";
+import AuthForm from "./components/AuthForm";
 import Tentang from "./components/Tentang";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
+function toMahasiswa(item) {
+  return { ...item, id: item._id };
+}
+
 function DaftarMahasiswaPage() {
   const [mahasiswa, setMahasiswa] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [loadError, setLoadError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [keyword, setKeyword] = useState("");
-  const [isLoggedIn, setIsLoggedIn] = useState(!!localStorage.getItem("token"));
+  const [mahasiswaEdit, setMahasiswaEdit] = useState(null);
+  const [isLoggedIn, setIsLoggedIn] = useState(
+    () => Boolean(localStorage.getItem("token"))
+  );
 
   useEffect(() => {
-    get("/mahasiswa")
-      .then((res) => setMahasiswa(res.data.data))
-      .catch(() => setError("Gagal memuat data mahasiswa"))
-      .finally(() => setLoading(false));
+    async function loadMahasiswa() {
+      try {
+        const response = await api.get("/mahasiswa", {
+          params: { limit: 100 },
+        });
+        setMahasiswa(response.data.data.map(toMahasiswa));
+      } catch (error) {
+        setLoadError(
+          error.response?.data?.message || "Gagal memuat data mahasiswa dari server."
+        );
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadMahasiswa();
   }, []);
 
   async function handleTambah(mahasiswaBaru) {
-   try {
-      const res = await api.post("/mahasiswa", mahasiswaBaru);
-      setMahasiswa((prev) => [...prev, res.data]);
-    } catch {
-      alert("Gagal menambah data (pastikan Anda sudah login)");
+    const response = await api.post("/mahasiswa", mahasiswaBaru);
+    setMahasiswa((prev) => [...prev, toMahasiswa(response.data)]);
+  }
+
+  async function handleEdit(mahasiswaDiubah) {
+    const response = await api.put(
+      `/mahasiswa/${mahasiswaDiubah.id}`,
+      mahasiswaDiubah
+    );
+    setMahasiswa((prev) =>
+      prev.map((m) =>
+        m.id === mahasiswaDiubah.id ? toMahasiswa(response.data) : m
+      )
+    );
+    setMahasiswaEdit(null);
+  }
+
+  async function handleHapus(id) {
+    if (!window.confirm("Yakin ingin menghapus mahasiswa ini?")) return;
+    setActionError("");
+    try {
+      await api.delete(`/mahasiswa/${id}`);
+      setMahasiswa((prev) => prev.filter((m) => m.id !== id));
+      if (mahasiswaEdit?.id === id) setMahasiswaEdit(null);
+    } catch (error) {
+      setActionError(
+        error.response?.data?.message || "Gagal menghapus data mahasiswa."
+      );
     }
   }
 
   function handleLogout() {
     localStorage.removeItem("token");
     setIsLoggedIn(false);
+    setMahasiswaEdit(null);
   }
 
   const mahasiswaTersaring = mahasiswa.filter((m) =>
@@ -52,21 +95,30 @@ function DaftarMahasiswaPage() {
     <>
       {isLoggedIn ? (
         <>
-          <MahasiswaForm onTambah={handleTambah} />
-          <button className="logout-button" onClick={handleLogout}>
+          <MahasiswaForm
+            onTambah={handleTambah}
+            onEdit={handleEdit}
+            mahasiswaEdit={mahasiswaEdit}
+            onBatalEdit={() => setMahasiswaEdit(null)}
+          />
+          <button type="button" className="logout-button" onClick={handleLogout}>
             Logout
           </button>
         </>
       ) : (
-        <LoginForm onLoginBerhasil={() => setIsLoggedIn(true)} />
+        <AuthForm onLoginBerhasil={() => setIsLoggedIn(true)} />
       )}
-
       <SearchBar keyword={keyword} onSearch={setKeyword} />
-
-      {loading && <p>Memuat...</p>}
-      {error && <p className="error">{error}</p>}
-      {!loading && !error && <MahasiswaList mahasiswa={mahasiswaTersaring} />}
-
+      {loadError && <p className="api-error">{loadError}</p>}
+      {actionError && <p className="api-error">{actionError}</p>}
+      {loading && <p>Memuat data mahasiswa...</p>}
+      {!loading && !loadError && (
+        <MahasiswaList
+          mahasiswa={mahasiswaTersaring}
+          onEdit={isLoggedIn ? setMahasiswaEdit : undefined}
+          onHapus={isLoggedIn ? handleHapus : undefined}
+        />
+      )}
       <footer className="env-footer">Terhubung ke: {API_BASE_URL}</footer>
     </>
   );
